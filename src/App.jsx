@@ -7,6 +7,7 @@ import FinalWish from './components/FinalWish.jsx';
 
 export default function App() {
   const [s, setS] = useState(load);
+  const [today, setToday] = useState(() => dayStr());
   const [burning, setBurning] = useState(null);
   const [sealing, setSealing] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -16,6 +17,22 @@ export default function App() {
   useEffect(() => {
     save(s);
   }, [s]);
+
+  // Refresh the local calendar day if the tab stays open overnight or wakes up next day
+  useEffect(() => {
+    const syncDay = () => {
+      const current = dayStr();
+      setToday((prev) => (prev === current ? prev : current));
+    };
+    const timer = setInterval(syncDay, 60_000);
+    window.addEventListener('focus', syncDay);
+    document.addEventListener('visibilitychange', syncDay);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', syncDay);
+      document.removeEventListener('visibilitychange', syncDay);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -33,7 +50,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [confirmReset]);
 
-  const today = dayStr(s.offset);
   const remaining = s.wishes.filter((w) => !s.burned.includes(w.id));
   const burnedToday = s.lastBurn === today;
   const canBurn = s.locked && remaining.length > 1 && !burnedToday && !burning;
@@ -70,7 +86,9 @@ export default function App() {
     if (canBurn) {
       setBurning(w.id);
       burnTimerRef.current = setTimeout(() => {
-        setS((p) => ({ ...p, burned: [...p.burned, w.id], lastBurn: dayStr(p.offset) }));
+        const burnDay = dayStr();
+        setToday(burnDay);
+        setS((p) => ({ ...p, burned: [...p.burned, w.id], lastBurn: burnDay }));
         setBurning(null);
       }, 4300);
     } else if (canReveal) {
@@ -156,18 +174,6 @@ export default function App() {
             <span className="font-ui text-[0.65rem] tracking-[0.16em] uppercase text-[var(--muted-dim)]">
               Stored privately on this device
             </span>
-
-            {/* remove this test button before your real ritual */}
-            {s.locked && !s.final && (
-              <button
-                type="button"
-                className="link-quiet"
-                style={{ color: 'rgba(201, 169, 110, 0.65)' }}
-                onClick={() => setS((p) => ({ ...p, offset: p.offset + 1 }))}
-              >
-                Test: skip to next day
-              </button>
-            )}
 
             <button
               type="button"
